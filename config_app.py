@@ -1,9 +1,12 @@
-# ==========================================
-# Configuración y Metadatos de la Aplicación
-# ==========================================
+"""
+config_app.py
+-------------
+Contiene las constantes globales y metadatos del proyecto:
+nombre del programa, versión, autor, repositorio de GitHub y descripción.
+"""
 
 APP_NAME = "Conversor de Imágenes a PDF - QJ"
-APP_VERSION = "1.3.0"
+APP_VERSION = "2.0.0"
 APP_EDITION = "Desktop"
 
 DEVELOPER_NAME = "Ayrton QJ"

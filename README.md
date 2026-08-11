@@ -1,4 +1,4 @@
-# 🖼️ Conversor de Imágenes a PDF (Desktop)
+# 🖼️ Conversor de Imágenes a PDF (v2.0 Desktop)
 
 Una aplicación de escritorio moderna, rápida e intuitiva para convertir imágenes y archivos comprimidos (ZIP, RAR) en documentos PDF organizados. Desarrollada en Python con **CustomTkinter** y diseño nativo en Modo Oscuro.
 
@@ -6,17 +6,29 @@ Desarrollado por **Ayrton QJ** ([@ayrtonqj](https://github.com/ayrtonqj)).
 
 ---
 
-## ✨ Características Principales
+## ✨ Características Principales (v2.0)
 
-- **Interfaz Moderna en Modo Oscuro**: Creada con CustomTkinter, ofrece una experiencia visual elegante con tarjetas redondeadas y controles receptivos.
-- **Asignación Inteligente de Nombres**: Asigna automáticamente el nombre del PDF de salida según la primera carpeta, imagen o archivo ZIP/RAR seleccionado.
-- **Vista Previa Proporcional del PDF**: Visualiza en tiempo real el resultado según el tamaño de página elegido (A4, Carta, Oficio, Original) y su orientación (Vertical/Horizontal).
-- **Soporte para Archivos Comprimidos**: Descompresión y escaneo automático de archivos `.zip` y `.rar`.
-- **Ajustes Persistentes**: Guarda tu configuración preferida en `⚙️ Ajustes` (tamaño de página, calidad, carpeta de salida) para recordarla en cada uso.
-- **Ruta Real de Documentos de Windows**: Identifica automáticamente la ubicación oficial de la carpeta *Documentos* en Windows (compatible con OneDrive y carpetas redirigidas).
-- **Conversión por Lotes**: Convierte cientos de imágenes en un solo PDF en cuestión de segundos.
-- **Ordenamiento y Reorganización**: Permite subir/bajar posiciones, arrastrar o clasificar de A-Z.
-- **Ejecutable Portable (.exe)**: Fácil compilación en un solo archivo `.exe` con ícono personalizado.
+- ⚡ **Doble Modo de Acción**:
+  - **🚀 Convertir Directo**: Generación inmediata del documento PDF sin pasar por la cola.
+  - **➕ Añadir a la Cola**: Agrega tareas a la lista para procesamiento secuencial en lote.
+- 📝 **Nombre de PDF Personalizado**: Campo de entrada editable para asignar cualquier nombre deseado al documento de salida.
+- 📋 **Gestor de Cola de Tareas (Play / Pausa)**: Procesa múltiples conversiones en segundo plano de manera ordenada sin congelar la ventana del programa.
+- 📂 **Escaneo Inteligente de Subcarpetas**:
+  - **1 PDF por Subcarpeta**: Crea automáticamente un PDF independiente por cada subcarpeta (ideal para tomos, volúmenes o cómics).
+  - **1 PDF Único Consolidado**: Combina todas las subcarpetas en un solo documento continuo.
+- 💻 **Modo Línea de Comandos (CLI)**: Ejecuta conversiones automáticas desde consola o scripts sin abrir la interfaz gráfica:
+  ```powershell
+  python main.py --cli -i "C:\MisFotos" -o "Salida.pdf" -m fit_width
+  ```
+- 🎛️ **Modos de Tamaño Original (Español Amigable)**:
+  - **Ajustar Ancho (100% Nativo)**: Mantiene píxeles HD y alinea el ancho a 600pt para lectura pareja.
+  - **Máximo 1920px (Optimizado)**: Redimensiona imágenes 4K/6K a 1080p.
+  - **Nativo Sin Ajuste**: Mantiene dimensiones crudas sin alteración.
+- 🔄 **Orientación Nativa en Español**: Selección de orientación `Vertical` o `Horizontal`.
+- 🛡️ **Protección y Mecanismo Anti-Sobrescritura**: Si ya existe un PDF con el mismo nombre, genera automáticamente `Nombre_1.pdf`, `Nombre_2.pdf`, etc., y detecta archivos rar/zip cifrados.
+- 👁️ **Vista Previa Proporcional del PDF**: Visualiza en tiempo real el lienzo del PDF (A4, Carta, Oficio, Original) y su orientación.
+- 📦 **Soporte para Archivos Comprimidos**: Descompresión y escaneo automático de archivos `.zip` y `.rar`.
+- ⚙️ **Ajustes Persistentes**: Guarda tu configuración preferida en `⚙️ Ajustes` para recordarla en cada uso.
 
 ---
 
@@ -33,7 +45,7 @@ Desarrollado por **Ayrton QJ** ([@ayrtonqj](https://github.com/ayrtonqj)).
    cd imagenes-a-pdf-qj
    ```
 
-2. **Crear y Activar un Entorno Virtual** (Opcional pero recomendado)
+2. **Crear y Activar un Entorno Virtual**
    ```powershell
    python -m venv .venv
    .\.venv\Scripts\activate
@@ -44,45 +56,72 @@ Desarrollado por **Ayrton QJ** ([@ayrtonqj](https://github.com/ayrtonqj)).
    pip install -r requirements.txt
    ```
 
-4. **Ejecutar la Aplicación**
+4. **Ejecutar la Aplicación GUI**
    ```powershell
    python main.py
    ```
 
 ---
 
-## 📦 Compilación a Ejecutable Portable (.exe)
+## 💻 Uso de la Línea de Comandos (CLI)
 
-Para crear el archivo ejecutable portable `.exe` con el logo oficial del programa:
+La aplicación cuenta con una potente interfaz de consola para automatizar la conversión sin abrir la ventana GUI.
 
+### Ejemplo de Uso Rápido
 ```powershell
-pip install pyinstaller
-python -m PyInstaller --noconsole --onefile --icon="img/logo.ico" --add-data "img;img" --name "Imagenes_a_PDF" main.py
+# Conversión básica de una carpeta
+python main.py -i "C:\MisFotos" -o "Resultado.pdf"
+
+# Conversión con opciones avanzadas (Carta, Calidad 90%, Modo Original fit_width)
+python main.py -i "C:\Comics\Vol1.cbz" -o "Vol1.pdf" -s Original -m fit_width -q 90
 ```
 
-El ejecutable compilado estará disponible en la carpeta `dist/`.
+> 📖 **Documentación Completa del CLI**: Consulta el archivo [CLI_DOCUMENTATION.md](CLI_DOCUMENTATION.md) para ver la guía detallada de todos los parámetros, opciones de escalado, ejemplos de scripts en PowerShell/CMD y códigos de salida.
 
 ---
 
 ## 📁 Estructura del Proyecto
 
-```
-img_to_pdf/
-├── main.py              # Punto de entrada e inicialización de la ventana con ícono
-├── config_app.py        # Metadatos del proyecto (Versión, Autor, Repositorio)
-├── app.py               # Lógica e interfaz gráfica CustomTkinter
-├── preview.py           # Panel de vista previa proporcional
-├── pdf_generator.py     # Motor de generación rápida de PDF
-├── file_handler.py      # Escaneo de carpetas y extracción de ZIP/RAR
-├── img/                 # Activos visuales (logo.png, logo.ico)
-├── requirements.txt     # Dependencias de Python
-├── .gitignore           # Archivos excluidos de Git
-├── README.md            # Documentación principal en Español
-└── INSTRUCCIONES.md     # Guía detallada de uso e instalación
+```text
+imagenes-a-pdf-qj/
+├── main.py                  # Punto de entrada principal (Despachador GUI / CLI)
+├── app.py                   # Coordinador de la interfaz gráfica principal (CustomTkinter)
+├── cli.py                   # Módulo de la interfaz de línea de comandos (CLI)
+├── config_app.py            # Metadatos globales (Versión 2.0.0, Autor, Repositorio)
+├── file_handler.py          # Shim de compatibilidad raíz (re-exporta core.file_handler)
+├── pdf_generator.py         # Shim de compatibilidad raíz (re-exporta core.pdf_generator)
+├── queue_manager.py         # Shim de compatibilidad raíz (re-exporta core.queue_manager)
+├── core/                    # ⚙️ Capa de Lógica de Negocio y Servicios
+│   ├── __init__.py          # Exportador del paquete Core
+│   ├── file_handler.py      # Escaneo de carpetas, subcarpetas y extracción ZIP/RAR segura
+│   ├── pdf_generator.py     # Motor de generación de PDF con mecanismo anti-colisión
+│   ├── queue_manager.py     # Gestor de cola de tareas asíncronas en segundo plano
+│   └── settings_manager.py  # Persistencia y gestión de ajustes del usuario
+├── ui/                      # 🎨 Capa de Interfaz Gráfica (CustomTkinter)
+│   ├── __init__.py          # Inicializador de paquete UI
+│   ├── components/          # Componentes modulares visuales de la interfaz
+│   │   ├── __init__.py      # Exportador de componentes UI
+│   │   ├── controls_panel.py# Panel de opciones (Nombre PDF, Carpeta, Tamaño, Orientación, Calidad)
+│   │   ├── header_bar.py    # Barra superior de navegación y pestañas (Conversor / Cola)
+│   │   └── status_bar.py    # Barra de estado inferior (Limpiar, Añadir a Cola, Convertir Directo)
+│   ├── dialogs.py           # Diálogos emergentes (⚙️ Ajustes, Acerca de, Subcarpetas)
+│   ├── preview_panel.py     # Panel de vista previa proporcional del PDF
+│   └── queue_view.py        # Vista interactiva de la cola de tareas (Play / Eliminar / Mover)
+├── img/                     # Recursos gráficos y activos de marca
+│   ├── logo.ico             # Ícono para la aplicación y ejecutable (.exe)
+│   └── logo.png             # Logotipo en alta resolución
+├── tests/                   # 🧪 Suite de Pruebas Automatizadas
+│   ├── test_core.py         # Pruebas unitarias de servicios core y generación PDF
+│   ├── test_cli.py          # Pruebas de integración de comandos CLI
+│   └── test_ui.py           # Pruebas de inicialización e interfaz de usuario
+├── CLI_DOCUMENTATION.md     # Documentación completa y guía de uso del CLI
+├── README.md                # Documentación principal del proyecto en Español
+├── requirements.txt         # Lista de dependencias de Python
+└── .env.example             # Plantilla de variables de entorno
 ```
 
 ---
 
 ## 📄 Licencia
 
-Distribuido bajo la licencia MIT. Desarrollado con ❤️ por [Ayrton QJ](https://github.com/ayrtonqj).
+Distribuido bajo la licencia MIT. Desarrollado por [Ayrton QJ](https://github.com/ayrtonqj).
