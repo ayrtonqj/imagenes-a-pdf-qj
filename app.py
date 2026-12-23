@@ -195,7 +195,8 @@ class ImageToPDFApp:
                 "Legal": "📐 Tamaño: Oficio (8.5 × 14 in)\n   Formato extendido para oficina."
             }.get(ps, "")
 
-        ori_info = "🔄 Orientación: Vertical (Portrait)" if ori == "Portrait" else "🔄 Orientación: Horizontal (Landscape)"
+        ori_code = self._get_current_orientation_code()
+        ori_info = "🔄 Orientación: Vertical (Portrait)" if ori_code == "Portrait" else "🔄 Orientación: Horizontal (Landscape)"
         q_info = f"🗜️ Calidad JPG: {q}%\n   (" + ("Menor tamaño de archivo" if q < 85 else "Excelente fidelidad visual") + ")"
 
         self.desc_size_label.configure(text=size_info)
