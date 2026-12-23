@@ -1,7 +1,9 @@
 import sys
 import os
+import queue
 import shutil
 import threading
+from concurrent.futures import ThreadPoolExecutor
 import tkinter as tk
 from tkinter import filedialog, messagebox
 import customtkinter as ctk
@@ -43,9 +45,15 @@ class ImageToPDFApp:
         self.temp_dirs = []
         self.selected_index = None
         self._thumb_cache = {}
+        self._thumb_errors = set()
+        self._thumb_pending = set()
+        self._thumb_queue = queue.Queue()
+        self._thumb_poll_after_id = None
         self._row_widgets = []
         self._row_paths = []
         self._filter_after_id = None
+        self._render_after_id = None
+        self._render_generation = 0
 
         self.queue_manager = QueueManager()
         self.queue_manager.on_task_updated = lambda t: self.root.after(0, self._on_queue_task_updated, t)
@@ -419,32 +427,107 @@ class ImageToPDFApp:
             self.filtered_files = list(self.files)
         self._rebuild_thumbnails()
 
-    def _get_thumbnail_photo(self, filepath):
-        photo = self._thumb_cache.get(filepath)
-        if photo is not None:
-            return photo
-        with Image.open(filepath) as img:
-            if img.format == "JPEG":
-                img.draft("RGB", (42, 42))
-            img.thumbnail((42, 42), Image.BILINEAR)
-            photo = ImageTk.PhotoImage(img)
-        self._thumb_cache[filepath] = photo
-        return photo
+    def _decode_thumbnail_pil(self, filepath):
+        try:
+            with Image.open(filepath) as img:
+                if img.format == "JPEG":
+                    img.draft("RGB", (42, 42))
+                img.thumbnail((42, 42), Image.BILINEAR)
+                return img.copy()
+        except Exception:
+            return None
+
+    def _apply_decoded_thumbnails(self, generation, results):
+        if generation != self._render_generation:
+            return
+        # Mapear ruta -> lista de índices actualmente visibles en pantalla
+        path_to_indices = {}
+        for idx, p in enumerate(self._row_paths):
+            path_to_indices.setdefault(p, []).append(idx)
+
+        for filepath, pil_img in results:
+            self._thumb_pending.discard(filepath)
+            if pil_img is None:
+                self._thumb_errors.add(filepath)
+                for idx in path_to_indices.get(filepath, ()):
+                    _, _, thumb_label, _ = self._row_widgets[idx]
+                    thumb_label.config(image="", text="[ERR]", fg="#ef4444")
+                    thumb_label.image = None
+            else:
+                try:
+                    photo = ImageTk.PhotoImage(pil_img)
+                    self._thumb_cache[filepath] = photo
+                    for idx in path_to_indices.get(filepath, ()):
+                        _, _, thumb_label, _ = self._row_widgets[idx]
+                        thumb_label.config(image=photo, text="")
+                        thumb_label.image = photo
+                except Exception:
+                    pass
+
+    def _drain_thumb_queue(self):
+        self._thumb_poll_after_id = None
+        results = []
+        while True:
+            try:
+                gen, item = self._thumb_queue.get_nowait()
+            except queue.Empty:
+                break
+            if gen == self._render_generation:
+                results.append(item)
+        if results:
+            self._apply_decoded_thumbnails(self._render_generation, results)
+        if self._thumb_pending:
+            self._thumb_poll_after_id = self.root.after(15, self._drain_thumb_queue)
+
+    def _load_thumbnails_async(self, filepaths, generation):
+        missing = [
+            p for p in filepaths
+            if p not in self._thumb_cache and p not in self._thumb_errors and p not in self._thumb_pending
+        ]
+        if not missing:
+            return
+        for p in missing:
+            self._thumb_pending.add(p)
+
+        if self._thumb_poll_after_id is None:
+            self._thumb_poll_after_id = self.root.after(15, self._drain_thumb_queue)
+
+        def worker():
+            max_workers = min(os.cpu_count() or 4, 6, len(missing))
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                for filepath, pil_img in zip(missing, executor.map(self._decode_thumbnail_pil, missing)):
+                    if generation != self._render_generation:
+                        return
+                    self._thumb_queue.put((generation, (filepath, pil_img)))
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _update_row_content(self, index, filepath):
         _, num_label, thumb_label, name_label = self._row_widgets[index]
         num_label.configure(text=str(index + 1))
         name_label.configure(text=Path(filepath).name)
-        try:
-            photo = self._get_thumbnail_photo(filepath)
+        photo = self._thumb_cache.get(filepath)
+        if photo is not None:
             thumb_label.config(image=photo, text="")
             thumb_label.image = photo
-        except Exception:
+        elif filepath in self._thumb_errors:
             thumb_label.config(image="", text="[ERR]", fg="#ef4444")
+            thumb_label.image = None
+        else:
+            thumb_label.config(image="", text="...", fg="#71717a")
             thumb_label.image = None
         self._row_paths[index] = filepath
 
     def _rebuild_thumbnails(self):
+        self._render_generation += 1
+        generation = self._render_generation
+        if self._render_after_id is not None:
+            try:
+                self.root.after_cancel(self._render_after_id)
+            except Exception:
+                pass
+            self._render_after_id = None
+
         target_len = len(self.filtered_files)
         current_len = len(self._row_widgets)
 
@@ -461,12 +544,28 @@ class ImageToPDFApp:
             if self._row_paths[idx] != filepath:
                 self._update_row_content(idx, filepath)
 
-        # Crear solo las filas nuevas faltantes
-        for idx in range(current_len, target_len):
-            self._create_thumbnail_item(self.filtered_files[idx], idx)
-
         self._select_item(None)
         self.counter_var.set(f"{len(self.files)} imágenes ({target_len} visibles)")
+
+        # Decodificar miniaturas faltantes en segundo plano
+        self._load_thumbnails_async(list(self.filtered_files), generation)
+
+        # Crear filas nuevas en lotes para evitar congelar la UI ("No responde")
+        if current_len < target_len:
+            self._create_rows_in_chunks(current_len, target_len, generation)
+
+    def _create_rows_in_chunks(self, start_idx, target_len, generation, chunk_size=12):
+        if generation != self._render_generation:
+            return
+        end_idx = min(start_idx + chunk_size, target_len)
+        for idx in range(start_idx, end_idx):
+            self._create_thumbnail_item(self.filtered_files[idx], idx)
+        if end_idx < target_len:
+            self._render_after_id = self.root.after(
+                1, self._create_rows_in_chunks, end_idx, target_len, generation, chunk_size
+            )
+        else:
+            self._render_after_id = None
 
     def _create_thumbnail_item(self, filepath, index):
         frame = ctk.CTkFrame(self.thumb_container, fg_color="#18181b", corner_radius=6, cursor="hand2")
@@ -537,9 +636,29 @@ class ImageToPDFApp:
         self.status_var.set("Archivos ordenados A-Z")
 
     def clear_files(self):
+        self._render_generation += 1
+        if self._render_after_id is not None:
+            try:
+                self.root.after_cancel(self._render_after_id)
+            except Exception:
+                pass
+            self._render_after_id = None
+        if self._thumb_poll_after_id is not None:
+            try:
+                self.root.after_cancel(self._thumb_poll_after_id)
+            except Exception:
+                pass
+            self._thumb_poll_after_id = None
+        while not self._thumb_queue.empty():
+            try:
+                self._thumb_queue.get_nowait()
+            except queue.Empty:
+                break
         self.files.clear()
         self.filtered_files.clear()
         self._thumb_cache.clear()
+        self._thumb_errors.clear()
+        self._thumb_pending.clear()
         self.selected_index = None
         self._rebuild_thumbnails()
         self.preview_panel.clear()
@@ -602,6 +721,15 @@ class ImageToPDFApp:
         threading.Thread(target=task, daemon=True).start()
 
     def on_close(self):
+        self._render_generation += 1
+        for attr in ("_render_after_id", "_thumb_poll_after_id", "_filter_after_id"):
+            after_id = getattr(self, attr, None)
+            if after_id is not None:
+                try:
+                    self.root.after_cancel(after_id)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
         for d in self.temp_dirs:
             try:
                 shutil.rmtree(d, ignore_errors=True)
