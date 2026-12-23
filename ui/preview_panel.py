@@ -18,6 +18,10 @@ class PreviewPanel(ctk.CTkFrame):
     def __init__(self, parent, **kwargs):
         super().__init__(parent, **kwargs)
         self.current_path = None
+        self._cached_path = None
+        self._cached_img = None
+        self._cached_info = None
+        self._resize_after_id = None
         self._photo = None
         self.page_size = "A4"
         self.orientation = "Portrait"
@@ -40,7 +44,16 @@ class PreviewPanel(ctk.CTkFrame):
         )
         self.info_label.pack(fill="x", padx=10, pady=(2, 6))
 
-        self.bind("<Configure>", lambda e: self._update_preview())
+        self.bind("<Configure>", self._on_resize)
+
+    def _on_resize(self, _event=None):
+        """Aplica debounce al redimensionar la ventana para evitar recálculos excesivos."""
+        if self._resize_after_id is not None:
+            try:
+                self.after_cancel(self._resize_after_id)
+            except Exception:
+                pass
+        self._resize_after_id = self.after(50, self._update_preview)
 
     def show_image(self, path):
         """Muestra la vista previa de una imagen específica."""
@@ -55,11 +68,25 @@ class PreviewPanel(ctk.CTkFrame):
 
     def _update_preview(self):
         """Recalcula y renderiza la vista previa según el tamaño del contenedor y los ajustes elegidos."""
+        self._resize_after_id = None
         if not self.current_path:
             return
 
         try:
-            img = Image.open(self.current_path)
+            if self._cached_path != self.current_path or self._cached_img is None:
+                with Image.open(self.current_path) as raw_img:
+                    file_size = os.path.getsize(self.current_path)
+                    img_format = raw_img.format
+                    orig_w, orig_h = raw_img.width, raw_img.height
+                    self._cached_img = raw_img.copy()
+                self._cached_path = self.current_path
+                self._cached_info = (
+                    f"Archivo: {Path(self.current_path).name}  |  "
+                    f"Dimensiones: {orig_w}x{orig_h} px  |  "
+                    f"Formato: {img_format}  |  "
+                    f"Peso: {file_size / 1024:.1f} KB"
+                )
+            img = self._cached_img
             self.update_idletasks()
             max_w = self.preview_container.winfo_width() - 20 or 400
             max_h = self.preview_container.winfo_height() - 20 or 300
@@ -132,15 +159,8 @@ class PreviewPanel(ctk.CTkFrame):
 
             self._photo = ImageTk.PhotoImage(final_img)
             self.preview_label.config(image=self._photo, text="")
-
-            file_size = os.path.getsize(self.current_path)
-            info = (
-                f"Archivo: {Path(self.current_path).name}  |  "
-                f"Dimensiones: {img.width}x{img.height} px  |  "
-                f"Formato: {img.format}  |  "
-                f"Peso: {file_size / 1024:.1f} KB"
-            )
-            self.info_var.set(info)
+            if self._cached_info:
+                self.info_var.set(self._cached_info)
         except Exception as e:
             self.preview_label.config(image="", text=f"Error: {e}")
             self.info_var.set("Error al cargar imagen")
@@ -148,6 +168,9 @@ class PreviewPanel(ctk.CTkFrame):
     def clear(self):
         """Limpia el panel de vista previa."""
         self.current_path = None
+        self._cached_path = None
+        self._cached_img = None
+        self._cached_info = None
         self._photo = None
         self.preview_label.config(image="", text="Ninguna imagen seleccionada")
         self.info_var.set("Ninguna imagen seleccionada")

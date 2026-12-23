@@ -1,5 +1,6 @@
 import sys
 import os
+import shutil
 import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox
@@ -41,6 +42,8 @@ class ImageToPDFApp:
         self.filtered_files = []
         self.temp_dirs = []
         self.selected_index = None
+        self._thumb_cache = {}
+        self._filter_after_id = None
 
         self.queue_manager = QueueManager()
         self.queue_manager.on_task_updated = lambda t: self.root.after(0, self._on_queue_task_updated, t)
@@ -117,7 +120,7 @@ class ImageToPDFApp:
         filter_frame = ctk.CTkFrame(left_frame, fg_color="transparent")
         filter_frame.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 4))
         self.filter_var = tk.StringVar()
-        self.filter_var.trace_add("write", lambda *a: self._apply_filter())
+        self.filter_var.trace_add("write", lambda *a: self._schedule_filter())
         filter_entry = ctk.CTkEntry(filter_frame, placeholder_text="🔍 Buscar imagen...", textvariable=self.filter_var)
         filter_entry.pack(fill="x", expand=True)
 
@@ -320,7 +323,7 @@ class ImageToPDFApp:
                         sources=[sub_path],
                         output_dir=self.output_var.get(),
                         page_size=self.page_size_var.get(),
-                        orientation=self.orientation_var.get(),
+                        orientation=self._get_current_orientation_code(),
                         quality=self.quality_var.get(),
                         original_mode=self._get_current_original_mode_code()
                     )
@@ -396,7 +399,16 @@ class ImageToPDFApp:
                 existing.add(img)
         self._apply_filter()
 
+    def _schedule_filter(self, delay_ms=150):
+        if self._filter_after_id is not None:
+            try:
+                self.root.after_cancel(self._filter_after_id)
+            except Exception:
+                pass
+        self._filter_after_id = self.root.after(delay_ms, self._apply_filter)
+
     def _apply_filter(self):
+        self._filter_after_id = None
         text = self.filter_var.get().lower()
         if text:
             self.filtered_files = [f for f in self.files if text in Path(f).name.lower()]
@@ -428,9 +440,14 @@ class ImageToPDFApp:
         thumb_label.pack(side="left", padx=4)
 
         try:
-            img = Image.open(filepath)
-            img.thumbnail((42, 42), Image.LANCZOS)
-            photo = ImageTk.PhotoImage(img)
+            photo = self._thumb_cache.get(filepath)
+            if photo is None:
+                with Image.open(filepath) as img:
+                    if img.format == "JPEG":
+                        img.draft("RGB", (42, 42))
+                    img.thumbnail((42, 42), Image.BILINEAR)
+                    photo = ImageTk.PhotoImage(img)
+                self._thumb_cache[filepath] = photo
             thumb_label.config(image=photo)
             thumb_label.image = photo
         except Exception:
@@ -491,12 +508,12 @@ class ImageToPDFApp:
     def clear_files(self):
         self.files.clear()
         self.filtered_files.clear()
+        self._thumb_cache.clear()
         self.selected_index = None
         self._rebuild_thumbnails()
         self.preview_panel.clear()
         for d in self.temp_dirs:
             try:
-                import shutil
                 shutil.rmtree(d, ignore_errors=True)
             except Exception:
                 pass
@@ -556,7 +573,6 @@ class ImageToPDFApp:
     def on_close(self):
         for d in self.temp_dirs:
             try:
-                import shutil
                 shutil.rmtree(d, ignore_errors=True)
             except Exception:
                 pass

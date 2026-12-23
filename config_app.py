@@ -6,7 +6,7 @@ nombre del programa, versión, autor, repositorio de GitHub y descripción.
 """
 
 APP_NAME = "Conversor de Imágenes a PDF - QJ"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.0.1"
 APP_EDITION = "Desktop"
 
 DEVELOPER_NAME = "Ayrton QJ"

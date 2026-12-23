@@ -9,6 +9,7 @@ Incluye mecanismo anti-colisión para no sobrescribir archivos existentes.
 
 import os
 import tempfile
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from PIL import Image, ImageOps
 
@@ -44,35 +45,60 @@ def get_unique_filepath(filepath):
         counter += 1
 
 
-def _prepare_image(image_path, quality=95, original_mode="fit_width"):
+def _can_bypass_reencode(img, image_path, original_mode):
+    """
+    Determina si una imagen JPEG puede pasarse directamente a img2pdf
+    sin abrir/re-codificar a un archivo temporal.
+    """
+    if original_mode == "max_1920":
+        return False
+    if Path(image_path).suffix.lower() not in ('.jpg', '.jpeg'):
+        return False
+    if img.format != 'JPEG' or img.mode != 'RGB':
+        return False
+    try:
+        exif = img.getexif()
+        orientation = exif.get(274, 1) if exif else 1
+        if orientation != 1:
+            return False
+    except Exception:
+        return False
+    return True
+
+
+def _prepare_image(image_path, quality=95, original_mode="fit_width", allow_bypass=True):
     """
     Abre una imagen, corrige la orientación EXIF de cámaras/teléfonos,
     elimina transparencias convirtiendo a RGB y guarda un JPEG temporal.
+    Si ya es un JPEG RGB válido sin rotación ni redimensionado requerido,
+    retorna (image_path, False) para evitar re-codificación innecesaria.
     """
-    img = Image.open(image_path)
+    with Image.open(image_path) as img:
+        if allow_bypass and _can_bypass_reencode(img, image_path, original_mode):
+            return image_path, False
 
-    # 1. Corregir rotación nativa EXIF
-    try:
-        img = ImageOps.exif_transpose(img)
-    except Exception:
-        pass
+        # 1. Corregir rotación nativa EXIF
+        try:
+            img = ImageOps.exif_transpose(img)
+        except Exception:
+            pass
 
-    # 2. Convertir a RGB (elimina transparencias Alpha/RGBA)
-    rgb = img.convert('RGB')
+        # 2. Convertir a RGB (elimina transparencias Alpha/RGBA)
+        rgb = img.convert('RGB')
 
-    # 3. Si el modo es max_1920, limitar dimensión máxima a 1920px
-    if original_mode == "max_1920":
-        w, h = rgb.size
-        if w > 1920 or h > 1920:
-            rgb.thumbnail((1920, 1920), Image.LANCZOS)
+        # 3. Si el modo es max_1920, limitar dimensión máxima a 1920px
+        if original_mode == "max_1920":
+            w, h = rgb.size
+            if w > 1920 or h > 1920:
+                rgb.thumbnail((1920, 1920), Image.LANCZOS)
 
-    # 4. Guardar en JPEG temporal con DPI uniforme
-    tmp = tempfile.NamedTemporaryFile(suffix='.jpg', delete=False)
-    tmp_path = tmp.name
-    tmp.close()
+        # 4. Guardar en JPEG temporal con DPI uniforme
+        tmp = tempfile.NamedTemporaryFile(suffix='.jpg', delete=False)
+        tmp_path = tmp.name
+        tmp.close()
 
-    rgb.save(tmp_path, 'JPEG', quality=quality, dpi=(96, 96))
-    return tmp_path
+        rgb.save(tmp_path, 'JPEG', quality=quality, dpi=(96, 96))
+        return tmp_path, True
 
 
 def _generate_img2pdf(prepared_paths, output_path, page_size, orientation, original_mode="fit_width"):
@@ -165,17 +191,42 @@ def generate_pdf(image_paths, output_path, page_size='A4', orientation='Portrait
     if progress_callback:
         progress_callback(0, len(image_paths), "Preprocesando imágenes...")
 
-    prepared_paths = []
+    prepared_paths = [None] * len(image_paths)
+    temp_files = []
     total = len(image_paths)
+    allow_bypass = (img2pdf is not None)
 
     try:
-        for i, path in enumerate(image_paths):
+        if total > 1:
+            max_workers = min(os.cpu_count() or 4, 8, total)
+            completed = 0
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                future_to_idx = {
+                    executor.submit(_prepare_image, path, quality, original_mode, allow_bypass): i
+                    for i, path in enumerate(image_paths)
+                }
+                for future in as_completed(future_to_idx):
+                    if cancel_check and cancel_check():
+                        for f in future_to_idx:
+                            f.cancel()
+                        raise TaskCancelledException("Tarea cancelada durante el procesamiento.")
+                    idx = future_to_idx[future]
+                    prep_path, is_temp = future.result()
+                    prepared_paths[idx] = prep_path
+                    if is_temp:
+                        temp_files.append(prep_path)
+                    completed += 1
+                    if progress_callback:
+                        progress_callback(completed, total, f"Procesando imagen {completed} de {total}")
+        else:
             if cancel_check and cancel_check():
                 raise TaskCancelledException("Tarea cancelada durante el procesamiento.")
             if progress_callback:
-                progress_callback(i + 1, total, f"Procesando imagen {i + 1} de {total}")
-            prep = _prepare_image(path, quality=quality, original_mode=original_mode)
-            prepared_paths.append(prep)
+                progress_callback(1, total, f"Procesando imagen 1 de {total}")
+            prep_path, is_temp = _prepare_image(image_paths[0], quality=quality, original_mode=original_mode, allow_bypass=allow_bypass)
+            prepared_paths[0] = prep_path
+            if is_temp:
+                temp_files.append(prep_path)
 
         if cancel_check and cancel_check():
             raise TaskCancelledException("Tarea cancelada antes de generar PDF.")
@@ -206,7 +257,7 @@ def generate_pdf(image_paths, output_path, page_size='A4', orientation='Portrait
         raise
 
     finally:
-        for p in prepared_paths:
+        for p in temp_files:
             try:
                 os.remove(p)
             except Exception:

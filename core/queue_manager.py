@@ -7,7 +7,7 @@ pausar, reordenar y eliminar tareas de la cola sin congelar la ventana del progr
 """
 
 import os
-import queue
+import shutil
 import threading
 import uuid
 from pathlib import Path
@@ -182,7 +182,6 @@ class QueueManager:
             finally:
                 for td in temp_dirs:
                     try:
-                        import shutil
                         shutil.rmtree(td, ignore_errors=True)
                     except Exception:
                         pass

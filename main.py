@@ -12,8 +12,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-import customtkinter as ctk
-from app import ImageToPDFApp
 from config_app import APP_NAME, APP_VERSION
 
 
@@ -37,6 +35,10 @@ def main():
         from cli import run_cli
         run_cli()
         return
+
+    # Carga diferida (lazy import) para mantener el modo CLI rápido y ligero
+    import customtkinter as ctk
+    from app import ImageToPDFApp
 
     # Configuración del tema visual oscuro
     ctk.set_appearance_mode("Dark")
