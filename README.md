@@ -73,7 +73,7 @@ La aplicación cuenta con una potente interfaz de consola para automatizar la co
 python main.py -i "C:\MisFotos" -o "Resultado.pdf"
 
 # Conversión con opciones avanzadas (Carta, Calidad 90%, Modo Original fit_width)
-python main.py -i "C:\Comics\Vol1.cbz" -o "Vol1.pdf" -s Original -m fit_width -q 90
+python main.py -i "C:\Comics\Vol1.zip" -o "Vol1.pdf" -s Original -m fit_width -q 90
 ```
 
 > 📖 **Documentación Completa del CLI**: Consulta el archivo [CLI_DOCUMENTATION.md](CLI_DOCUMENTATION.md) para ver la guía detallada de todos los parámetros, opciones de escalado, ejemplos de scripts en PowerShell/CMD y códigos de salida.
@@ -87,9 +87,10 @@ imagenes-a-pdf-qj/
 ├── main.py                  # Punto de entrada principal (Despachador GUI / CLI)
 ├── app.py                   # Coordinador de la interfaz gráfica principal (CustomTkinter)
 ├── cli.py                   # Módulo de la interfaz de línea de comandos (CLI)
-├── config_app.py            # Metadatos globales (Versión 2.0.0, Autor, Repositorio)
+├── config_app.py            # Metadatos globales (Versión 2.0.1, Autor, Repositorio)
 ├── file_handler.py          # Shim de compatibilidad raíz (re-exporta core.file_handler)
 ├── pdf_generator.py         # Shim de compatibilidad raíz (re-exporta core.pdf_generator)
+├── preview.py               # Shim de compatibilidad raíz (re-exporta ui.preview_panel)
 ├── queue_manager.py         # Shim de compatibilidad raíz (re-exporta core.queue_manager)
 ├── core/                    # ⚙️ Capa de Lógica de Negocio y Servicios
 │   ├── __init__.py          # Exportador del paquete Core
@@ -116,7 +117,8 @@ imagenes-a-pdf-qj/
 │   └── test_ui.py           # Pruebas de inicialización e interfaz de usuario
 ├── CLI_DOCUMENTATION.md     # Documentación completa y guía de uso del CLI
 ├── README.md                # Documentación principal del proyecto en Español
-├── requirements.txt         # Lista de dependencias de Python
+├── requirements.txt         # Dependencias de ejecución de Python
+├── requirements-dev.txt     # Dependencias de desarrollo y compilación (PyInstaller)
 └── .env.example             # Plantilla de variables de entorno
 ```
 

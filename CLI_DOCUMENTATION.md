@@ -17,7 +17,7 @@ python main.py --cli -i "C:\Ruta\Carpeta" [OPCIONES]
 
 ### 2. Desde el Ejecutable Portable (.exe)
 ```powershell
-.\imagenes-a-pdf-v2.0.0-portable-win64.exe --cli -i "C:\Ruta\Carpeta" [OPCIONES]
+.\imagenes-a-pdf-qj-v2.0.1-portable-win64.exe --cli -i "C:\Ruta\Carpeta" [OPCIONES]
 ```
 
 ---
@@ -99,7 +99,7 @@ python main.py -i "C:\Documentos\Escaner" -o "C:\PDFs\ReporteFinal.pdf" -s Lette
 
 ### Ejemplo 3: Convertir un archivo ZIP o RAR directamente a PDF
 ```powershell
-python main.py -i "D:\Descargas\Comic_Vol1.cbz" -o "D:\Comics\Comic_Vol1.pdf" -s Original -m fit_width
+python main.py -i "D:\Descargas\Comic_Vol1.zip" -o "D:\Comics\Comic_Vol1.pdf" -s Original -m fit_width
 ```
 
 ---
