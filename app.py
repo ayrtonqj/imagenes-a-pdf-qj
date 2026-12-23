@@ -43,6 +43,8 @@ class ImageToPDFApp:
         self.temp_dirs = []
         self.selected_index = None
         self._thumb_cache = {}
+        self._row_widgets = []
+        self._row_paths = []
         self._filter_after_id = None
 
         self.queue_manager = QueueManager()
@@ -417,21 +419,57 @@ class ImageToPDFApp:
             self.filtered_files = list(self.files)
         self._rebuild_thumbnails()
 
+    def _get_thumbnail_photo(self, filepath):
+        photo = self._thumb_cache.get(filepath)
+        if photo is not None:
+            return photo
+        with Image.open(filepath) as img:
+            if img.format == "JPEG":
+                img.draft("RGB", (42, 42))
+            img.thumbnail((42, 42), Image.BILINEAR)
+            photo = ImageTk.PhotoImage(img)
+        self._thumb_cache[filepath] = photo
+        return photo
+
+    def _update_row_content(self, index, filepath):
+        _, num_label, thumb_label, name_label = self._row_widgets[index]
+        num_label.configure(text=str(index + 1))
+        name_label.configure(text=Path(filepath).name)
+        try:
+            photo = self._get_thumbnail_photo(filepath)
+            thumb_label.config(image=photo, text="")
+            thumb_label.image = photo
+        except Exception:
+            thumb_label.config(image="", text="[ERR]", fg="#ef4444")
+            thumb_label.image = None
+        self._row_paths[index] = filepath
+
     def _rebuild_thumbnails(self):
-        for widget in self.thumb_container.winfo_children():
-            widget.destroy()
+        target_len = len(self.filtered_files)
+        current_len = len(self._row_widgets)
 
-        self.selected_index = None
-        self.counter_var.set(f"{len(self.files)} imágenes ({len(self.filtered_files)} visibles)")
+        # Eliminar solo filas sobrantes
+        while current_len > target_len:
+            frame, _, _, _ = self._row_widgets.pop()
+            self._row_paths.pop()
+            frame.destroy()
+            current_len -= 1
 
-        for idx, filepath in enumerate(self.filtered_files):
-            self._create_thumbnail_item(filepath, idx)
+        # Reutilizar filas existentes actualizando solo las que cambiaron
+        for idx in range(min(current_len, target_len)):
+            filepath = self.filtered_files[idx]
+            if self._row_paths[idx] != filepath:
+                self._update_row_content(idx, filepath)
+
+        # Crear solo las filas nuevas faltantes
+        for idx in range(current_len, target_len):
+            self._create_thumbnail_item(self.filtered_files[idx], idx)
+
+        self._select_item(None)
+        self.counter_var.set(f"{len(self.files)} imágenes ({target_len} visibles)")
 
     def _create_thumbnail_item(self, filepath, index):
-        is_selected = (self.selected_index == index)
-        fg = "#27272a" if is_selected else "#18181b"
-
-        frame = ctk.CTkFrame(self.thumb_container, fg_color=fg, corner_radius=6, cursor="hand2")
+        frame = ctk.CTkFrame(self.thumb_container, fg_color="#18181b", corner_radius=6, cursor="hand2")
         frame.pack(fill="x", padx=2, pady=2)
 
         num_label = ctk.CTkLabel(frame, text=str(index + 1), width=24, text_color="#71717a", font=ctk.CTkFont(size=11, weight="bold"))
@@ -440,64 +478,56 @@ class ImageToPDFApp:
         thumb_label = tk.Label(frame, bg="#18181b", bd=0)
         thumb_label.pack(side="left", padx=4)
 
-        try:
-            photo = self._thumb_cache.get(filepath)
-            if photo is None:
-                with Image.open(filepath) as img:
-                    if img.format == "JPEG":
-                        img.draft("RGB", (42, 42))
-                    img.thumbnail((42, 42), Image.BILINEAR)
-                    photo = ImageTk.PhotoImage(img)
-                self._thumb_cache[filepath] = photo
-            thumb_label.config(image=photo)
-            thumb_label.image = photo
-        except Exception:
-            thumb_label.config(text="[ERR]", fg="#ef4444")
-
-        name = Path(filepath).name
-        name_label = ctk.CTkLabel(frame, text=name, anchor="w", font=ctk.CTkFont(size=12))
+        name_label = ctk.CTkLabel(frame, text="", anchor="w", font=ctk.CTkFont(size=12))
         name_label.pack(side="left", fill="x", expand=True, padx=4)
+
+        self._row_widgets.append((frame, num_label, thumb_label, name_label))
+        self._row_paths.append(None)
+        self._update_row_content(index, filepath)
 
         for widget in (frame, num_label, thumb_label, name_label):
             widget.bind("<Button-1>", lambda e, i=index: self._on_item_click(i))
-            widget.bind("<Double-Button-1>", lambda e, fp=filepath: self.preview_panel.show_image(fp))
+            widget.bind("<Double-Button-1>", lambda e, i=index: self._on_item_double_click(i))
 
     def _on_item_click(self, index):
-        self._select_item(index)
-        self.preview_panel.show_image(self.filtered_files[index])
+        if 0 <= index < len(self.filtered_files):
+            self._select_item(index)
+            self.preview_panel.show_image(self.filtered_files[index])
+
+    def _on_item_double_click(self, index):
+        if 0 <= index < len(self.filtered_files):
+            self.preview_panel.show_image(self.filtered_files[index])
 
     def _select_item(self, index):
-        children = self.thumb_container.winfo_children()
-        for i, child in enumerate(children):
-            if i == index:
-                child.configure(fg_color="#27272a", border_width=1, border_color="#3b82f6")
-            else:
-                child.configure(fg_color="#18181b", border_width=0)
-        self.selected_index = index
+        prev = self.selected_index
+        if prev is not None and 0 <= prev < len(self._row_widgets):
+            self._row_widgets[prev][0].configure(fg_color="#18181b", border_width=0)
+        if index is not None and 0 <= index < len(self._row_widgets):
+            self._row_widgets[index][0].configure(fg_color="#27272a", border_width=1, border_color="#3b82f6")
+            self.selected_index = index
+        else:
+            self.selected_index = None
+
+    def _swap_rows_in_place(self, i, j):
+        fp_i = self.filtered_files[i]
+        fp_j = self.filtered_files[j]
+        idx_i = self.files.index(fp_i)
+        idx_j = self.files.index(fp_j)
+        self.files[idx_i], self.files[idx_j] = self.files[idx_j], self.files[idx_i]
+        self.filtered_files[i], self.filtered_files[j] = fp_j, fp_i
+        self._update_row_content(i, fp_j)
+        self._update_row_content(j, fp_i)
+        self._select_item(j)
 
     def move_up(self):
         if self.selected_index is None or self.selected_index == 0:
             return
-        i = self.selected_index
-        fp = self.filtered_files[i]
-        fp_above = self.filtered_files[i - 1]
-        idx = self.files.index(fp)
-        idx_above = self.files.index(fp_above)
-        self.files[idx], self.files[idx_above] = self.files[idx_above], self.files[idx]
-        self._apply_filter()
-        self._select_item(i - 1)
+        self._swap_rows_in_place(self.selected_index, self.selected_index - 1)
 
     def move_down(self):
         if self.selected_index is None or self.selected_index >= len(self.filtered_files) - 1:
             return
-        i = self.selected_index
-        fp = self.filtered_files[i]
-        fp_below = self.filtered_files[i + 1]
-        idx = self.files.index(fp)
-        idx_below = self.files.index(fp_below)
-        self.files[idx], self.files[idx_below] = self.files[idx_below], self.files[idx]
-        self._apply_filter()
-        self._select_item(i + 1)
+        self._swap_rows_in_place(self.selected_index, self.selected_index + 1)
 
     def sort_files(self):
         self.files.sort(key=lambda x: Path(x).name.lower())
