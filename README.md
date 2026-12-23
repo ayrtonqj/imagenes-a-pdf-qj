@@ -32,6 +32,18 @@ Desarrollado por **Ayrton QJ** ([@ayrtonqj](https://github.com/ayrtonqj)).
 
 ---
 
+## 📸 Capturas de Pantalla
+
+| Interfaz Principal (217 imágenes + Vista Previa) | Selección y Ordenamiento en Lote |
+| :---: | :---: |
+| ![Interfaz principal con 217 imágenes](img/screenshots/main_view_1.jpg) | ![Vista principal con imágenes y cola](img/screenshots/main_view_2.jpg) |
+
+| Gestor de Cola de Conversión | Resultado Final (PDFs Generados) |
+| :---: | :---: |
+| ![Gestor de cola de conversión](img/screenshots/queue_view.png) | ![PDFs generados en Documentos](img/screenshots/output_pdfs.png) |
+
+---
+
 ## 🛠️ Instalación y Configuración
 
 ### Requisitos Previos
@@ -109,6 +121,7 @@ imagenes-a-pdf-qj/
 │   ├── preview_panel.py     # Panel de vista previa proporcional del PDF
 │   └── queue_view.py        # Vista interactiva de la cola de tareas (Play / Eliminar / Mover)
 ├── img/                     # Recursos gráficos y activos de marca
+│   ├── screenshots/         # Capturas de pantalla para el README
 │   ├── logo.ico             # Ícono para la aplicación y ejecutable (.exe)
 │   └── logo.png             # Logotipo en alta resolución
 ├── tests/                   # 🧪 Suite de Pruebas Automatizadas
